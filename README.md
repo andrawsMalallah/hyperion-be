@@ -69,9 +69,20 @@ Names only — set real values in `.env` (local) or the host's env (production):
 
 Production is **Render** (auto-deploys on push to `main`) backed by **Neon
 Postgres**. The service builds from `Dockerfile`; `docker/entrypoint.sh` is the
-deploy hook (runs migrations, `passport:purge`, and `php artisan optimize`).
+deploy hook (runs `passport:purge` and `php artisan optimize`).
+
+**Migrations are not run on deploy.** When a change adds one, run it yourself
+*before* pushing that change, or the new code meets an old database. The free
+plan has no shell, so run it from your own machine (PowerShell, in this folder,
+after taking a backup with `php artisan hyperion:backup-prod`):
+
+```powershell
+$env:DB_CONNECTION = "pgsql"
+$env:DB_URL = Read-Host "Neon connection string (database: hyperion)"
+php artisan migrate --force
+Remove-Item Env:DB_CONNECTION, Env:DB_URL
+```
 
 ## More
 
-See `CLAUDE.md` for the full architecture, data model, and pre-deploy checklist,
-and `AGENTS.md` for the Laravel Boost conventions.
+See `CLAUDE.md` for the full architecture, data model, and pre-deploy checklist.

@@ -29,3 +29,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+# Local AI-agent guidelines and skills; kept on disk, not published.
+/AGENTS.md
+/.agents/
+/boost.json

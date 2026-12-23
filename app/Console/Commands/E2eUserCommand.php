@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -24,7 +25,8 @@ class E2eUserCommand extends Command
 {
     protected $signature = 'hyperion:e2e-user
                             {--admin : Make the account an admin}
-                            {--reset-token : Also mint a password-reset token for this account}';
+                            {--reset-token : Also mint a password-reset token for this account}
+                            {--verify-link= : Only print a verification link for the account with this email}';
 
     protected $description = 'Create a verified user + Passport token for the E2E suite (local/testing only)';
 
@@ -37,6 +39,16 @@ class E2eUserCommand extends Command
             $this->error('hyperion:e2e-user is refused outside local/testing (env: '.app()->environment().').');
 
             return self::FAILURE;
+        }
+
+        // The real link only exists inside an email, so build the same one for a
+        // test to follow.
+        if ($email = $this->option('verify-link')) {
+            $account = User::where('email', $email)->firstOrFail();
+            $link = (new VerifyEmail)->toMail($account)->actionUrl;
+            $this->line(json_encode(['verify_link' => $link], JSON_UNESCAPED_SLASHES));
+
+            return self::SUCCESS;
         }
 
         // Satisfies the app's password policy (min 8, mixed case, number,

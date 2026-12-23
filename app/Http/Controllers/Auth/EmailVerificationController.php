@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CorrectEmailRequest;
+use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\Request;
@@ -33,6 +35,18 @@ class EmailVerificationController extends Controller
         }
 
         return $this->messageResponse('Email verified successfully. You can now use Hyperion.');
+    }
+
+    /**
+     * Replace a mistyped address on a not-yet-verified account and send the link
+     * to the new one. Without this a typo at sign-up is a dead end.
+     */
+    public function correctEmail(CorrectEmailRequest $request)
+    {
+        $user = $request->user();
+        $user->fill($request->validated())->saveAndReverifyEmail();
+
+        return new UserResource($user);
     }
 
     /**

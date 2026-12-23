@@ -90,8 +90,10 @@ class ProgramDaySync
             'display_order' => $dayData['display_order'] ?? 0,
         ];
 
-        if (isset($dayData['id']) && $program->days()->whereKey($dayData['id'])->exists()) {
-            $day = $program->days()->findOrFail($dayData['id']);
+        // An id that isn't one of this program's days falls through to create.
+        $day = isset($dayData['id']) ? $program->days()->find($dayData['id']) : null;
+
+        if ($day) {
             $day->update($attributes);
 
             return $day;

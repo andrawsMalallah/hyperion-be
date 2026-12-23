@@ -32,6 +32,24 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    /**
+     * Save pending changes. A changed email address is unproven, so it has to be
+     * verified like one given at sign-up: the app closes until it is.
+     */
+    public function saveAndReverifyEmail(): void
+    {
+        $emailChanged = $this->isDirty('email');
+        if ($emailChanged) {
+            $this->email_verified_at = null;
+        }
+
+        $this->save();
+
+        if ($emailChanged) {
+            $this->sendEmailVerificationNotification();
+        }
+    }
+
     public function programs()
     {
         return $this->hasMany(Program::class);

@@ -6,6 +6,7 @@ use App\Models\Exercise;
 use App\Models\User;
 use App\Notifications\ExerciseApproved;
 use App\Notifications\ExerciseRejected;
+use App\Notifications\ExerciseUpdated;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -247,5 +248,154 @@ class AdminExerciseTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Mine Pending');
+    }
+
+    private function approvedExercise(?User $contributor = null, string $name = 'Cable Curl'): Exercise
+    {
+        return Exercise::create([
+            'name' => $name,
+            'target_muscle_group' => 'Biceps',
+            'mechanics_type' => 'Isolation',
+            'measurement_type' => 'weighted',
+            'created_by' => $contributor?->id,
+            'status' => 'approved',
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function editPayload(array $overrides = []): array
+    {
+        return [
+            'name' => 'Cable Curl',
+            'target_muscle_group' => 'Biceps',
+            'mechanics_type' => 'Isolation',
+            'measurement_type' => 'weighted',
+            ...$overrides,
+        ];
+    }
+
+    private function logSetFor(Exercise $exercise): void
+    {
+        $log = User::factory()->create()->workoutLogs()->create(['date_timestamp' => now()]);
+        $log->sets()->create(['exercise_id' => $exercise->id, 'weight' => 20, 'reps' => 8, 'set_order' => 0]);
+    }
+
+    public function test_admin_can_edit_an_exercise_and_the_contributor_is_emailed_what_changed()
+    {
+        Notification::fake();
+
+        $admin = User::factory()->admin()->create();
+        $contributor = User::factory()->create();
+        $exercise = $this->approvedExercise($contributor);
+
+        Passport::actingAs($admin);
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload([
+            'name' => 'Rope Curl',
+            'target_muscle_group' => 'Forearms',
+            'mechanics_type' => 'Compound',
+            'measurement_type' => 'bodyweight',
+            // Neither of these is editable, so both must be ignored.
+            'created_by' => $admin->id,
+            'status' => 'rejected',
+        ]))->assertStatus(200)
+            ->assertJsonPath('data.name', 'Rope Curl')
+            ->assertJsonPath('data.contributor.id', $contributor->id);
+
+        $this->assertDatabaseHas('exercises', [
+            'id' => $exercise->id,
+            'name' => 'Rope Curl',
+            'target_muscle_group' => 'Forearms',
+            'mechanics_type' => 'Compound',
+            'measurement_type' => 'bodyweight',
+            'created_by' => $contributor->id,
+            'status' => 'approved',
+        ]);
+
+        Notification::assertSentTo($contributor, ExerciseUpdated::class, function (ExerciseUpdated $notification) use ($contributor) {
+            $lines = $notification->toMail($contributor)->introLines;
+
+            return in_array('Name: Cable Curl → Rope Curl', $lines, true)
+                && in_array('Muscle group: Biceps → Forearms', $lines, true)
+                && in_array('Mechanics: Isolation → Compound', $lines, true)
+                && in_array('Measured: weighted → bodyweight', $lines, true);
+        });
+    }
+
+    public function test_saving_an_exercise_without_changes_sends_no_email()
+    {
+        Notification::fake();
+
+        $admin = User::factory()->admin()->create();
+        $exercise = $this->approvedExercise(User::factory()->create());
+
+        Passport::actingAs($admin);
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload())->assertStatus(200);
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_editing_an_exercise_without_a_contributor_sends_no_email()
+    {
+        Notification::fake();
+
+        $admin = User::factory()->admin()->create();
+        $exercise = $this->approvedExercise();
+
+        Passport::actingAs($admin);
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload(['name' => 'Rope Curl']))
+            ->assertStatus(200);
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_an_exercise_cannot_be_renamed_to_a_name_already_taken()
+    {
+        $admin = User::factory()->admin()->create();
+        $exercise = $this->approvedExercise();
+        $this->approvedExercise(null, 'Hammer Curl');
+
+        Passport::actingAs($admin);
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload(['name' => 'Hammer Curl']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('name');
+    }
+
+    /**
+     * Stats and history read the exercise's type, so retyping one with history
+     * would silently reinterpret everyone's past sets.
+     */
+    public function test_measurement_is_locked_once_sets_are_logged_but_other_fields_stay_editable()
+    {
+        $admin = User::factory()->admin()->create();
+        $exercise = $this->approvedExercise();
+        $this->logSetFor($exercise);
+
+        Passport::actingAs($admin);
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload(['measurement_type' => 'timed']))
+            ->assertStatus(422);
+        $this->assertDatabaseHas('exercises', ['id' => $exercise->id, 'measurement_type' => 'weighted']);
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload(['name' => 'Rope Curl']))
+            ->assertStatus(200);
+        $this->assertDatabaseHas('exercises', ['id' => $exercise->id, 'name' => 'Rope Curl']);
+    }
+
+    public function test_non_admin_cannot_edit_an_exercise()
+    {
+        $exercise = $this->approvedExercise();
+
+        Passport::actingAs(User::factory()->create());
+
+        $this->putJson('/api/admin/exercises/'.$exercise->id, $this->editPayload(['name' => 'Rope Curl']))
+            ->assertStatus(403);
+        $this->assertDatabaseHas('exercises', ['id' => $exercise->id, 'name' => 'Cable Curl']);
     }
 }

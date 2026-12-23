@@ -148,4 +148,42 @@ class EmailVerificationTest extends TestCase
                 && str_contains($url, 'signature=');
         });
     }
+
+    public function test_an_unverified_user_can_correct_a_mistyped_email(): void
+    {
+        Notification::fake();
+        $user = User::factory()->unverified()->create(['email' => 'typo@example.con']);
+        Passport::actingAs($user);
+
+        $this->putJson('/api/user/unverified-email', ['email' => 'fixed@example.com'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.email', 'fixed@example.com')
+            ->assertJsonPath('data.email_verified', false);
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'email' => 'fixed@example.com']);
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_a_verified_user_cannot_use_the_correction_route(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'mine@example.com']);
+        Passport::actingAs($user);
+
+        $this->putJson('/api/user/unverified-email', ['email' => 'other@example.com'])
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'email' => 'mine@example.com']);
+        Notification::assertNothingSent();
+    }
+
+    public function test_correcting_to_a_taken_email_is_rejected(): void
+    {
+        User::factory()->create(['email' => 'taken@example.com']);
+        Passport::actingAs(User::factory()->unverified()->create());
+
+        $this->putJson('/api/user/unverified-email', ['email' => 'taken@example.com'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+    }
 }

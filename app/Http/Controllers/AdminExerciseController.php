@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\RejectExerciseRequest;
+use App\Http\Requests\UpdateExerciseRequest;
 use App\Http\Resources\ExerciseResource;
 use App\Models\Exercise;
+use App\Models\SetLog;
 use App\Notifications\ExerciseApproved;
 use App\Notifications\ExerciseRejected;
+use App\Notifications\ExerciseUpdated;
 use Illuminate\Http\Request;
 
 class AdminExerciseController extends Controller
@@ -56,6 +59,35 @@ class AdminExerciseController extends Controller
             ->orderBy('id', 'asc');
 
         return ExerciseResource::collection($query->paginate(30));
+    }
+
+    /**
+     * Correct an exercise's catalog details and tell its contributor what changed.
+     * The contributor and review status are not editable here.
+     *
+     * The measurement type is locked once sets are logged against the exercise:
+     * stats and history read the type from the exercise, not the set, so changing
+     * it would silently reinterpret everyone's past sets.
+     */
+    public function update(UpdateExerciseRequest $request, Exercise $exercise)
+    {
+        $exercise->fill($request->validated());
+
+        if ($exercise->isDirty('measurement_type') && SetLog::where('exercise_id', $exercise->id)->exists()) {
+            abort(422, 'Sets have already been logged for this exercise, so how it is measured can no longer be changed.');
+        }
+
+        $changes = [];
+        foreach ($exercise->getDirty() as $field => $newValue) {
+            $changes[$field] = [$exercise->getOriginal($field), $newValue];
+        }
+
+        if ($changes !== []) {
+            $exercise->save();
+            $exercise->contributor?->notify(new ExerciseUpdated($exercise, $changes));
+        }
+
+        return new ExerciseResource($exercise->load('contributor:id,name'));
     }
 
     /**

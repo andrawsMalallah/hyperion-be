@@ -18,7 +18,7 @@ class ProfileController extends Controller
     public function update(UpdateProfileRequest $request)
     {
         $user = $request->user();
-        $user->update($request->validated());
+        $user->fill($request->validated())->saveAndReverifyEmail();
 
         return new UserResource($user);
     }

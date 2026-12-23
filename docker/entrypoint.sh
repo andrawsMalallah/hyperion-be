@@ -7,9 +7,8 @@ if [ -n "$PORT" ]; then
     sed -i "s/listen \[::\]:80;/listen [::]:${PORT};/g" /etc/nginx/nginx.conf
 fi
 
-# Run database migrations on deploy
-echo "Running migrations..."
-php artisan migrate --force
+# Migrations are deliberately not run here (the owner's choice): run new ones by
+# hand before deploying the code that needs them (see "Deploy" in README.md).
 
 # Delete dead Passport tokens (ROADMAP 7.5). Every login mints a token and every
 # logout revokes one, but nothing ever removed the dead rows — and the free tier

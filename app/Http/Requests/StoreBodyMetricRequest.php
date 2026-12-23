@@ -29,8 +29,10 @@ class StoreBodyMetricRequest extends FormRequest
             // ~700 kg, so 1000 leaves headroom without allowing an lbs value
             // typed in by mistake to look plausible.
             'weight' => 'required|numeric|min:1|max:1000',
-            // A body weight is a calendar day and never in the future.
-            'measured_on' => 'required|date|before_or_equal:today',
+            // A body weight is a calendar day and never in the future. The day
+            // is the user's own, so the limit is today in the furthest-ahead
+            // timezone (UTC+14) rather than on the server's clock.
+            'measured_on' => 'required|date|before_or_equal:'.now()->addHours(14)->toDateString(),
         ];
     }
 

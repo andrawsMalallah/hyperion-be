@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Exercise;
 use App\Models\User;
 use App\Models\UserSetting;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
 use Tests\TestCase;
@@ -65,6 +67,43 @@ class ProfileTest extends TestCase
         ])
             ->assertStatus(200)
             ->assertJsonPath('data.email', $user->email);
+    }
+
+    /**
+     * A new address is unproven, so it has to be verified like one given at
+     * sign-up. Otherwise a verified account could be pointed at a made-up one.
+     */
+    public function test_changing_the_email_requires_verifying_the_new_address(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+        Passport::actingAs($user);
+
+        $this->putJson('/api/user/profile', ['email' => 'new-email@example.com'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.email_verified', false);
+
+        $this->assertNull($user->fresh()->email_verified_at);
+        Notification::assertSentTo($user, VerifyEmail::class);
+
+        // The app is closed again until the new address is confirmed.
+        $this->getJson('/api/exercises')
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'email_unverified');
+    }
+
+    public function test_changing_only_the_name_keeps_the_email_verified(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+        Passport::actingAs($user);
+
+        $this->putJson('/api/user/profile', ['name' => 'Renamed Only', 'email' => $user->email])
+            ->assertStatus(200)
+            ->assertJsonPath('data.email_verified', true);
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        Notification::assertNothingSent();
     }
 
     public function test_password_change_rejects_wrong_current_password(): void

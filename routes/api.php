@@ -29,6 +29,7 @@ Route::middleware(['auth:api', 'verified'])->group(function () {
         Route::get('/exercises/pending', [AdminExerciseController::class, 'pending']);
         Route::post('/exercises/{exercise}/approve', [AdminExerciseController::class, 'approve']);
         Route::post('/exercises/{exercise}/reject', [AdminExerciseController::class, 'reject']);
+        Route::put('/exercises/{exercise}', [AdminExerciseController::class, 'update']);
     });
     Route::get('/programs/discover', [ProgramController::class, 'discover']);
     // Create a program from an uploaded file (export is client-side — see

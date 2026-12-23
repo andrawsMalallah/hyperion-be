@@ -22,8 +22,10 @@ Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 've
     ->name('verification.verify');
 
 // These stay OUTSIDE the "verified" gate below — an unverified user must be able
-// to check who they are and request a fresh link.
+// to check who they are, request a fresh link, and fix a mistyped address.
 Route::middleware('auth:api')->group(function () {
+    Route::put('/user/unverified-email', [EmailVerificationController::class, 'correctEmail'])
+        ->middleware('throttle:auth');
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/user', [AuthController::class, 'user']);

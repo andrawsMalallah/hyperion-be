@@ -308,4 +308,22 @@ class ExerciseGroupingTest extends TestCase
             ->assertJsonPath('data.days.0.exercises.0.pivot.group_key', 1)
             ->assertJsonPath('data.days.0.exercises.1.pivot.group_key', 1);
     }
+
+    public function test_updating_a_program_enforces_the_same_group_rules_as_creating_one()
+    {
+        $user = User::factory()->create();
+        $bench = $this->exercise('Bench Press');
+        Passport::actingAs($user);
+        $program = $user->programs()->create(['name' => 'PPL']);
+
+        $this->putJson("/api/programs/{$program->id}", $this->payload([
+            ['exercise_id' => $bench->id, 'group_type' => ExerciseGrouping::SUPERSET, 'group_key' => 1],
+        ]))->assertStatus(422);
+
+        $this->putJson("/api/programs/{$program->id}", $this->payload([
+            ['exercise_id' => $bench->id, 'group_type' => 'nonsense'],
+        ]))->assertStatus(422);
+
+        $this->assertDatabaseCount('program_days', 0);
+    }
 }

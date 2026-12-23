@@ -78,8 +78,9 @@ class BodyMetricTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['weight']);
 
-        // Future date.
-        $this->postJson('/api/body-metrics', ['weight' => 80, 'measured_on' => now()->addDay()->toDateString()])
+        // Future date. Two days out, because tomorrow by the server's clock is
+        // already today for a user ahead of UTC.
+        $this->postJson('/api/body-metrics', ['weight' => 80, 'measured_on' => now()->addDays(2)->toDateString()])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['measured_on']);
 
@@ -115,5 +116,24 @@ class BodyMetricTest extends TestCase
     {
         $this->getJson('/api/body-metrics')->assertStatus(401);
         $this->postJson('/api/body-metrics', ['weight' => 80, 'measured_on' => '2026-07-15'])->assertStatus(401);
+    }
+
+    public function test_a_user_ahead_of_utc_can_log_their_today()
+    {
+        Passport::actingAs(User::factory()->create());
+        // 01:00 on the 24th for someone at UTC+3.
+        $this->travelTo('2026-12-23 22:00:00');
+
+        $this->postJson('/api/body-metrics', ['weight' => 80, 'measured_on' => '2026-12-24'])
+            ->assertStatus(201);
+    }
+
+    public function test_a_date_that_is_in_the_future_everywhere_is_refused()
+    {
+        Passport::actingAs(User::factory()->create());
+        $this->travelTo('2026-12-23 22:00:00');
+
+        $this->postJson('/api/body-metrics', ['weight' => 80, 'measured_on' => '2026-12-25'])
+            ->assertStatus(422);
     }
 }

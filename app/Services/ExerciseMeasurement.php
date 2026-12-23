@@ -17,7 +17,13 @@ use Illuminate\Validation\Validator;
  */
 class ExerciseMeasurement
 {
-    /** External load, logged as weight x reps. The default and the majority. */
+    /**
+     * External load, logged as weight x reps. The default and the majority.
+     *
+     * The only type that counts toward tonnage volume and estimated 1RM. A +20kg
+     * pull-up also stores weight = 20, so stats queries must filter on the
+     * EXERCISE's type, never on the set's `weight > 0`.
+     */
     public const WEIGHTED = 'weighted';
 
     /**
@@ -41,20 +47,6 @@ class ExerciseMeasurement
     public static function allTypes(): array
     {
         return [self::WEIGHTED, self::BODYWEIGHT, self::TIMED];
-    }
-
-    /**
-     * Whether a set of this type counts toward weight-based training math
-     * (tonnage volume and estimated 1RM).
-     *
-     * Only 'weighted' does. This is the load-bearing rule of ROADMAP 1.9: a
-     * +20kg pull-up stores weight = 20, so filtering on `weight > 0` alone
-     * would fold it into e1RM as though it were a 20kg lift. The stats queries
-     * must therefore filter on the EXERCISE's type, not the set's weight.
-     */
-    public static function countsTowardTonnage(string $type): bool
-    {
-        return $type === self::WEIGHTED;
     }
 
     /** Rep-based types log reps; timed sets log a duration instead. */

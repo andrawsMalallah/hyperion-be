@@ -110,4 +110,18 @@ class ExerciseTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Exercise 1');
     }
+
+    public function test_an_exercise_name_differing_only_by_letter_case_is_refused()
+    {
+        Passport::actingAs(User::factory()->create());
+        Exercise::create(['name' => 'Squat', 'target_muscle_group' => 'Legs', 'mechanics_type' => 'Compound']);
+
+        // Program import resolves names case-insensitively, so both must not exist.
+        $this->postJson('/api/exercises', [
+            'name' => 'sQUAT',
+            'target_muscle_group' => 'Legs',
+            'mechanics_type' => 'Compound',
+            'measurement_type' => 'weighted',
+        ])->assertStatus(422)->assertJsonValidationErrors(['name' => 'An exercise with this name already exists.']);
+    }
 }

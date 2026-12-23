@@ -1,5 +1,5 @@
-# Keep the October 2026 PHP security fixes explicit in production builds.
-FROM php:8.4.27-fpm-alpine
+# Keep the December 2026 PHP security fixes explicit in production builds.
+FROM php:8.4.29-fpm-alpine
 
 # Install system dependencies
 RUN apk add --no-cache \
@@ -17,8 +17,18 @@ RUN apk add --no-cache \
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_pgsql mbstring xml bcmath gd
 
-# Get latest Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+# Composer, held to major version 2 so a rebuild can't jump to a new one
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# PHP's recommended production settings (the image ships without a php.ini)
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+# More PHP workers than the image's default; named to load after its own files
+COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-hyperion.conf
+
+# Send Laravel's log to the container output, where Render collects it. A
+# LOG_CHANNEL set in the Render dashboard still takes precedence.
+ENV LOG_CHANNEL=stderr
 
 # Set working directory
 WORKDIR /var/www/html
